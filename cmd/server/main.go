@@ -13,6 +13,7 @@ import (
 
 	"whereiseveryone/internal/mongo"
 	"whereiseveryone/internal/restore"
+	"whereiseveryone/internal/telemetry"
 	"whereiseveryone/internal/users"
 	"whereiseveryone/internal/webapi"
 	authMux "whereiseveryone/internal/webapi/auth"
@@ -97,6 +98,7 @@ func main() {
 	defer mongoCollections.Disconnect(appCtx)
 	usersAdapter := users.NewMongoAdapter(mongoCollections.Users, mongoCollections.PendingFriendRequests, utcTimer, log)
 	restoreStore := restore.NewMongoStore(mongoCollections.Users.Database())
+	telemetryStore := telemetry.NewMongoStore(mongoCollections.Users.Database())
 	indexCtx, cancelIndexCreation := context.WithTimeout(appCtx, indexCreationTimeout)
 	if err := usersAdapter.EnsureIndexes(indexCtx); err != nil {
 		cancelIndexCreation()
@@ -105,6 +107,10 @@ func main() {
 	if indexErr := restoreStore.EnsureIndexes(indexCtx); indexErr != nil {
 		cancelIndexCreation()
 		log.Fatalf("ensure restore indexes: %s", indexErr)
+	}
+	if indexErr := telemetryStore.EnsureIndexes(indexCtx); indexErr != nil {
+		cancelIndexCreation()
+		log.Fatalf("ensure telemetry schema v1: %s", indexErr)
 	}
 	cancelIndexCreation()
 
@@ -121,6 +127,7 @@ func main() {
 	}
 	authRouter.SetRestoreService(restoreService)
 	meRouter := meMux.NewMux(usersAdapter, utcTimer)
+	meRouter.SetTelemetryStore(telemetryStore)
 
 	validate := validator.New()
 	e := webapi.NewEcho(

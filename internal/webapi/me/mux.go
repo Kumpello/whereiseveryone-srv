@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"whereiseveryone/internal/telemetry"
 	"whereiseveryone/internal/users"
 	"whereiseveryone/internal/webapi"
 	"whereiseveryone/internal/webapi/binder"
@@ -14,15 +15,18 @@ import (
 )
 
 type mux struct {
-	userAdapter users.Adapter
-	timer       timer.Timer
+	userAdapter    users.Adapter
+	timer          timer.Timer
+	telemetry      telemetry.Store
+	telemetryLimit *telemetryThrottle
 }
 
 func NewMux(userAdapter users.Adapter, timer timer.Timer) *mux {
-	return &mux{userAdapter: userAdapter, timer: timer}
+	return &mux{userAdapter: userAdapter, timer: timer, telemetryLimit: newTelemetryThrottle()}
 }
 
 func (m *mux) Route(g *echo.Group, _ echo.MiddlewareFunc) {
+	g.POST("/telemetry", m.recordTelemetry, webapi.RequireJSON)
 	g.PUT("/status", m.updateStatus, webapi.RequireJSON)
 	g.GET("/friends", m.getFriends)
 	g.PUT("/location", m.updateLocation, webapi.RequireJSON)

@@ -1,0 +1,42 @@
+# Mobile production diagnostics
+
+Authenticated Android clients upload `POST /me/telemetry` using the existing bearer session. The body is `{"events":[...]}`, contains 1–10 events, and must fit the existing 16 KiB request limit. Unknown fields, malformed events, and mixed invalid batches are rejected before persistence. Successful uploads return 204 only after storage succeeds.
+
+Each event has a client-generated UUID `event_id`, positive Unix-millisecond `occurred_at`, `type` (`battery`, `error`, or `fatal`), `app_version`, `tracking_mode`, and a safe component tag. Modes are `charging`, `car`, `foreground`, `background`, `inactive`, and `unknown`. Optional failure details are bounded `message`, `error_type`, and `stack_trace`.
+
+Clients must send fixed operation descriptions, exception class names, and application stack frames only. Exception messages, request/response bodies, credentials, coordinates, usernames, and user-entered text must not be uploaded. Server length limits do not substitute for client sanitization.
+
+Battery events require `battery` with positive `duration_ms`, `start_level_percent` and `end_level_percent` in 0–100, and an explicit `charging` boolean. Nonnegative `start_charge_uah` and `end_charge_uah` are optional when supported by the device. Battery events cannot carry error details; error/fatal events cannot carry battery measurements. These intervals measure whole-device battery changes while a mode is active, not app-only energy consumption.
+
+## Retries and ownership
+
+The server obtains `user_id` exclusively from the authenticated session. A unique `(user_id,event_id)` index makes UUID retries idempotent for each account. UUID letter case is normalized. Retry an unacknowledged batch with the same event IDs; retries never replace the original payload or extend its retention. A partial database failure may leave some events persisted, so retries must retain all original IDs.
+
+Telemetry always uses MongoDB majority write concern, overriding connection defaults such as `w=0`. The store also rejects unacknowledged write results. Database failures return 500, so clients must retain their queued events and retry with the same IDs when confirmation fails or the database cannot reach a majority within the request deadline.
+
+Clients must keep queued events partitioned by account and exclude telemetry-upload failures from automatic telemetry reporting to avoid recursive failures.
+
+## Ingestion budget
+
+Each server process accepts at most five telemetry batches per account in a fixed one-minute window, including invalid attempts. An exhausted budget returns 429 with `Retry-After` seconds; clients retain the same queued event IDs. Budgets use a mutex-protected map capped at 10,000 accounts, sweep expired entries, and reject new accounts when full without evicting active budgets.
+
+This limiter is process-local, so aggregate capacity grows with server replicas and resets on restart. Recheck gateway rate rules before rollout for the intended replica count and production retention/storage budget.
+
+## Schema migration 1
+
+This feature introduces the separate `telemetry_events` collection with `schema_version: 1`. No existing user, session, location, friendship, or restore documents need a backfill.
+
+Server startup applies the additive, idempotent version-1 index migration through `telemetry.MongoStore.EnsureIndexes`:
+
+- `telemetry_user_event_v1`: unique `user_id,event_id`.
+- `telemetry_expiry_v1`: TTL index on server-controlled `expires_at`, expiring at that timestamp.
+
+The server assigns first `received_at` and `expires_at = received_at + 30 days`. Mongo TTL cleanup is asynchronous. Client timestamps do not control retention. Index initialization must succeed before the server starts serving requests. The application MongoDB account therefore needs collection/index creation privileges for this new collection.
+
+Future persisted-field or incompatible-index changes require a new explicit migration, preserved-data upgrade tests, deployment order, and documented rollback limits, as required by AGENTS.md. Do not delete this collection or replace incompatible indexes automatically to make an upgrade succeed.
+
+## Deployment prerequisite
+
+This change has not been deployed. Before deployment, recheck the active Cloudflare API allowlist for authenticated `POST /me/telemetry`, JSON content type, and the unchanged 16 KiB limit, plus the other Cloudflare/Hetzner/Caddy requirements in AGENTS.md. Active dashboard and firewall rules were not inspected during local implementation, so that production protection recheck remains incomplete.
+
+The local regression suite covers malformed/oversized requests, authentication and revoked sessions, authoritative account ownership, full-batch rejection, private store errors, and request deadlines. Set `MONGO_TEST_URI` to additionally run database retry, concurrent deduplication, index-migration repetition, retention-preservation, and write-acknowledgment tests, including database rejection when the connection defaults to `w=0`.

@@ -355,6 +355,11 @@ const docTemplate = `{
         },
         "/auth/restore/register/finish": {
             "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
                 "description": "Validate and persist an account-owned Android restore key.",
                 "consumes": [
                     "application/json"
@@ -426,16 +431,16 @@ const docTemplate = `{
                             "$ref": "#/definitions/jsonerr.JSONError"
                         }
                     }
-                },
-                "security": [
-                    {
-                        "Bearer": []
-                    }
-                ]
+                }
             }
         },
         "/auth/restore/register/options": {
             "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
                 "description": "Create account-bound options to enroll an Android restore key.",
                 "consumes": [
                     "application/json"
@@ -513,12 +518,7 @@ const docTemplate = `{
                             "$ref": "#/definitions/jsonerr.JSONError"
                         }
                     }
-                },
-                "security": [
-                    {
-                        "Bearer": []
-                    }
-                ]
+                }
             }
         },
         "/auth/signup": {
@@ -1598,6 +1598,93 @@ const docTemplate = `{
                     }
                 }
             }
+        },
+        "/me/telemetry": {
+            "post": {
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ],
+                "description": "Up to 10 events/16 KiB; 5 batches/min/account/process; UUID retries deduplicate.",
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "me"
+                ],
+                "summary": "upload bounded mobile battery and failure diagnostics",
+                "parameters": [
+                    {
+                        "description": "diagnostic event batch",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/me.telemetryRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "durably saved"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/jsonerr.JSONError"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/jsonerr.JSONError"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/jsonerr.JSONError"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/jsonerr.JSONError"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/jsonerr.JSONError"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/jsonerr.JSONError"
+                        },
+                        "headers": {
+                            "Retry-After": {
+                                "type": "string",
+                                "description": "Minimum delay in seconds before retrying"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/jsonerr.JSONError"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/jsonerr.JSONError"
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
@@ -1935,6 +2022,22 @@ const docTemplate = `{
                 }
             }
         },
+        "me.telemetryRequest": {
+            "type": "object",
+            "required": [
+                "events"
+            ],
+            "properties": {
+                "events": {
+                    "type": "array",
+                    "maxItems": 10,
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/telemetry.Event"
+                    }
+                }
+            }
+        },
         "me.updateLocationRequest": {
             "type": "object",
             "required": [
@@ -1994,6 +2097,121 @@ const docTemplate = `{
                     "type": "string"
                 }
             }
+        },
+        "telemetry.Battery": {
+            "type": "object",
+            "required": [
+                "charging",
+                "duration_ms",
+                "end_level_percent",
+                "start_level_percent"
+            ],
+            "properties": {
+                "charging": {
+                    "type": "boolean"
+                },
+                "duration_ms": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "end_charge_uah": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "end_level_percent": {
+                    "type": "integer",
+                    "maximum": 100,
+                    "minimum": 0
+                },
+                "start_charge_uah": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "start_level_percent": {
+                    "type": "integer",
+                    "maximum": 100,
+                    "minimum": 0
+                }
+            }
+        },
+        "telemetry.Event": {
+            "type": "object",
+            "required": [
+                "app_version",
+                "component",
+                "event_id",
+                "occurred_at",
+                "tracking_mode",
+                "type"
+            ],
+            "properties": {
+                "app_version": {
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "battery": {
+                    "description": "Battery is required only for battery events; error/fatal events must omit it.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/telemetry.Battery"
+                        }
+                    ]
+                },
+                "component": {
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "error_type": {
+                    "type": "string",
+                    "maxLength": 128
+                },
+                "event_id": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "message": {
+                    "type": "string",
+                    "maxLength": 512
+                },
+                "occurred_at": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "stack_trace": {
+                    "type": "string",
+                    "maxLength": 2048
+                },
+                "tracking_mode": {
+                    "$ref": "#/definitions/telemetry.TrackingMode"
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "battery",
+                        "error",
+                        "fatal"
+                    ]
+                }
+            }
+        },
+        "telemetry.TrackingMode": {
+            "type": "string",
+            "enum": [
+                "charging",
+                "car",
+                "foreground",
+                "background",
+                "inactive",
+                "unknown"
+            ],
+            "x-enum-varnames": [
+                "ModeCharging",
+                "ModeCar",
+                "ModeForeground",
+                "ModeBackground",
+                "ModeInactive",
+                "ModeUnknown"
+            ]
         }
     },
     "securityDefinitions": {

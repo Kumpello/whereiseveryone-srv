@@ -240,6 +240,17 @@ definitions:
     - longitude
     - name
     type: object
+  me.telemetryRequest:
+    properties:
+      events:
+        items:
+          $ref: '#/definitions/telemetry.Event'
+        maxItems: 10
+        minItems: 1
+        type: array
+    required:
+    - events
+    type: object
   me.updateLocationRequest:
     properties:
       accuracy:
@@ -283,6 +294,93 @@ definitions:
       request_json:
         type: string
     type: object
+  telemetry.Battery:
+    properties:
+      charging:
+        type: boolean
+      duration_ms:
+        minimum: 1
+        type: integer
+      end_charge_uah:
+        minimum: 0
+        type: integer
+      end_level_percent:
+        maximum: 100
+        minimum: 0
+        type: integer
+      start_charge_uah:
+        minimum: 0
+        type: integer
+      start_level_percent:
+        maximum: 100
+        minimum: 0
+        type: integer
+    required:
+    - charging
+    - duration_ms
+    - end_level_percent
+    - start_level_percent
+    type: object
+  telemetry.Event:
+    properties:
+      app_version:
+        maxLength: 64
+        type: string
+      battery:
+        allOf:
+        - $ref: '#/definitions/telemetry.Battery'
+        description: Battery is required only for battery events; error/fatal events
+          must omit it.
+      component:
+        maxLength: 64
+        type: string
+      error_type:
+        maxLength: 128
+        type: string
+      event_id:
+        format: uuid
+        type: string
+      message:
+        maxLength: 512
+        type: string
+      occurred_at:
+        minimum: 1
+        type: integer
+      stack_trace:
+        maxLength: 2048
+        type: string
+      tracking_mode:
+        $ref: '#/definitions/telemetry.TrackingMode'
+      type:
+        enum:
+        - battery
+        - error
+        - fatal
+        type: string
+    required:
+    - app_version
+    - component
+    - event_id
+    - occurred_at
+    - tracking_mode
+    - type
+    type: object
+  telemetry.TrackingMode:
+    enum:
+    - charging
+    - car
+    - foreground
+    - background
+    - inactive
+    - unknown
+    type: string
+    x-enum-varnames:
+    - ModeCharging
+    - ModeCar
+    - ModeForeground
+    - ModeBackground
+    - ModeInactive
+    - ModeUnknown
 info:
   contact: {}
   description: 'Bodies: max 16 KiB (413), application/json (415). Auth/me busy: 503
@@ -1341,6 +1439,63 @@ paths:
           schema:
             $ref: '#/definitions/jsonerr.JSONError'
       summary: update status
+      tags:
+      - me
+  /me/telemetry:
+    post:
+      consumes:
+      - application/json
+      description: Up to 10 events/16 KiB; 5 batches/min/account/process; UUID retries
+        deduplicate.
+      parameters:
+      - description: diagnostic event batch
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/me.telemetryRequest'
+      responses:
+        "204":
+          description: durably saved
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/jsonerr.JSONError'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/jsonerr.JSONError'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/jsonerr.JSONError'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/jsonerr.JSONError'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/jsonerr.JSONError'
+        "429":
+          description: Too Many Requests
+          headers:
+            Retry-After:
+              description: Minimum delay in seconds before retrying
+              type: string
+          schema:
+            $ref: '#/definitions/jsonerr.JSONError'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/jsonerr.JSONError'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/jsonerr.JSONError'
+      security:
+      - Bearer: []
+      summary: upload bounded mobile battery and failure diagnostics
       tags:
       - me
 securityDefinitions:
