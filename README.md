@@ -193,6 +193,8 @@ accepted friends include `status` even when it is empty.
 
 ## Public errors
 
+For combined server logs and uploaded app diagnostics, see [CLI log browsing](docs/log-browsing.md). The operator CLI supports filtered snapshots, full event details, JSONL export, live following, and an interactive lnav preview.
+
 Internal failures return JSON containing `code`, the generic `message`
 `internal error`, and `correlation_id`. Underlying errors are never serialized,
 including when debug mode is enabled. Every response carries a server-generated

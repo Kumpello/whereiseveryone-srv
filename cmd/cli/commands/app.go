@@ -1,7 +1,9 @@
+// Package commands implements the operator CLI.
 package commands
 
 import (
 	"context"
+	"fmt"
 	"github.com/spf13/cobra"
 	"whereiseveryone/internal/config"
 	"whereiseveryone/internal/mongo"
@@ -17,13 +19,16 @@ type commandApp struct {
 	timer  timer.Timer
 }
 
+// NewCommandApp constructs administrative and read-only diagnostic commands.
 func NewCommandApp(
 	lg logger.Logger,
 	tm timer.Timer,
 ) *commandApp {
 	rootCmd := &cobra.Command{
-		Use:   "cli",
-		Short: "Some useful commands for where is everyone server app",
+		Use:           "cli",
+		SilenceErrors: true,
+		SilenceUsage:  true,
+		Short:         "Some useful commands for where is everyone server app",
 		Long: `
 			The app allows to execute some useful commands,
   			required to manage the app
@@ -42,7 +47,7 @@ func NewCommandApp(
 	dummyCmd := &cobra.Command{
 		Use:   "dummy",
 		Short: "Just print debug info on the screen",
-		Run: func(cmd *cobra.Command, args []string) {
+		Run: func(_ *cobra.Command, _ []string) {
 			app.logger.Info("You are a dummy!")
 		},
 	}
@@ -50,7 +55,7 @@ func NewCommandApp(
 	mongoIndexes := &cobra.Command{
 		Use:   "mongoIndexes",
 		Short: "sets mongo indexes (must be run after each index change)",
-		Run: func(cmd *cobra.Command, args []string) {
+		Run: func(cmd *cobra.Command, _ []string) {
 			app.mongoIndexes(cmd.Context())
 		},
 	}
@@ -61,20 +66,21 @@ func NewCommandApp(
 		Use:   "initConfig",
 		Short: "Create a private configuration with a fresh JWT secret",
 		Args:  cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			templatePath, err := cmd.Flags().GetString("template")
 			if err != nil {
-				return err
+				return fmt.Errorf("read template flag: %w", err)
 			}
 			outputPath, err := cmd.Flags().GetString("config")
 			if err != nil {
-				return err
+				return fmt.Errorf("read config flag: %w", err)
 			}
 			return config.CreateFromTemplate(templatePath, outputPath)
 		},
 	}
 	initConfig.Flags().String("template", "./.env/local.example.json", "configuration template path")
 	rootCmd.AddCommand(initConfig)
+	rootCmd.AddCommand(app.newLogsCommand())
 
 	return app
 }

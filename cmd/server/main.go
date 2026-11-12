@@ -110,7 +110,7 @@ func main() {
 	}
 	if indexErr := telemetryStore.EnsureIndexes(indexCtx); indexErr != nil {
 		cancelIndexCreation()
-		log.Fatalf("ensure telemetry schema v1: %s", indexErr)
+		log.Fatalf("ensure telemetry indexes: %s", indexErr)
 	}
 	cancelIndexCreation()
 

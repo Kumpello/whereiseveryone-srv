@@ -13,6 +13,8 @@ import (
 	"whereiseveryone/pkg/id"
 )
 
+const userIDField = "user_id"
+
 // NewMongoStore keeps diagnostics separate from user and location records.
 func NewMongoStore(db *mongo.Database) *MongoStore {
 	// Clients discard queued events after success, so connection defaults such
@@ -22,21 +24,29 @@ func NewMongoStore(db *mongo.Database) *MongoStore {
 	}
 }
 
-// EnsureIndexes is the additive, repeatable schema-v1 migration for this new collection.
-// Existing user documents are untouched. Future index/data changes require a new migration.
+// EnsureIndexes applies additive migrations 1 (storage) and 2 (log browsing).
+// Existing events/user documents are untouched; record schema_version remains 1.
 func (m *MongoStore) EnsureIndexes(ctx context.Context) error {
 	_, err := m.events.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{
-			Keys:    bson.D{{Key: "user_id", Value: 1}, {Key: "event_id", Value: 1}},
+			Keys:    bson.D{{Key: userIDField, Value: 1}, {Key: "event_id", Value: 1}},
 			Options: options.Index().SetName("telemetry_user_event_v1").SetUnique(true),
 		},
 		{
 			Keys:    bson.D{{Key: "expires_at", Value: 1}},
 			Options: options.Index().SetName("telemetry_expiry_v1").SetExpireAfterSeconds(0),
 		},
+		{
+			Keys:    bson.D{{Key: "received_at", Value: -1}, {Key: "_id", Value: -1}},
+			Options: options.Index().SetName("telemetry_received_v2"),
+		},
+		{
+			Keys:    bson.D{{Key: userIDField, Value: 1}, {Key: "received_at", Value: -1}, {Key: "_id", Value: -1}},
+			Options: options.Index().SetName("telemetry_user_received_v2"),
+		},
 	})
 	if err != nil {
-		return fmt.Errorf("ensure telemetry schema v1 indexes: %w", err)
+		return fmt.Errorf("ensure telemetry index migrations 1 and 2: %w", err)
 	}
 	return nil
 }
@@ -51,7 +61,7 @@ func (m *MongoStore) Save(ctx context.Context, userID id.ID, events []Event, rec
 	for _, event := range events {
 		event = event.Normalize()
 		models = append(models, mongo.NewUpdateOneModel().
-			SetFilter(bson.M{"user_id": userID, "event_id": event.EventID}).
+			SetFilter(bson.M{userIDField: userID, "event_id": event.EventID}).
 			SetUpdate(bson.M{"$setOnInsert": record{
 				Event: event, UserID: userID, ReceivedAt: receivedAt,
 				ExpiresAt: receivedAt.Add(Retention), SchemaVersion: 1,

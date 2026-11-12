@@ -65,6 +65,9 @@ func TestEchoRoutingSwaggerAndErrorLogging(t *testing.T) {
 			if tc.failed {
 				wantMessage, wantLevel = "request failed", "warning"
 			}
+			if tc.status >= http.StatusInternalServerError {
+				wantLevel = "error"
+			}
 			if entry.Status != tc.status || entry.Message != wantMessage || entry.Level != wantLevel {
 				t.Fatalf("unexpected request log: %s", logs.String())
 			}

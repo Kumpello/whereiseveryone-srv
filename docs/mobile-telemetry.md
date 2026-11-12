@@ -37,6 +37,8 @@ Future persisted-field or incompatible-index changes require a new explicit migr
 
 ## Deployment prerequisite
 
+The operator CLI can now browse uploaded diagnostics together with server logs. See [log browsing](log-browsing.md) for commands, lnav setup, retention limits, and the additive version-2 query-index migration. Existing event documents remain schema version 1.
+
 This change has not been deployed. Before deployment, recheck the active Cloudflare API allowlist for authenticated `POST /me/telemetry`, JSON content type, and the unchanged 16 KiB limit, plus the other Cloudflare/Hetzner/Caddy requirements in AGENTS.md. Active dashboard and firewall rules were not inspected during local implementation, so that production protection recheck remains incomplete.
 
 The local regression suite covers malformed/oversized requests, authentication and revoked sessions, authoritative account ownership, full-batch rejection, private store errors, and request deadlines. Set `MONGO_TEST_URI` to additionally run database retry, concurrent deduplication, index-migration repetition, retention-preservation, and write-acknowledgment tests, including database rejection when the connection defaults to `w=0`.

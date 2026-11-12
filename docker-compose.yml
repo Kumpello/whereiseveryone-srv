@@ -3,6 +3,11 @@ services:
     build: .
     container_name: goserver
     restart: unless-stopped
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "5"
     command: ["/app/app-srv", "--config=/app/.env/docker.json"]
     ports:
       - "127.0.0.1:8080:8080"
@@ -15,6 +20,11 @@ services:
     image: bitnami/mongodb:latest
     container_name: mongodb
     restart: unless-stopped
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "5"
     env_file:
       - secrets.env
     environment:

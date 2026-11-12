@@ -51,10 +51,16 @@ func requestLogger(log logger.Logger) echo.MiddlewareFunc {
 			if recorded := jsonerr.RequestError(c); recorded != nil {
 				err = recorded
 			}
+			if token, tokenErr := GetJWTToken(c); tokenErr == nil {
+				entry = entry.WithField("user_id", token.ID)
+			}
+			if err != nil {
+				entry = entry.WithError(err)
+			}
 			switch {
-			case err != nil:
-				entry.WithError(err).Warn("request failed")
-			case values.Status >= http.StatusBadRequest:
+			case values.Status >= http.StatusInternalServerError:
+				entry.Error("request failed")
+			case err != nil || values.Status >= http.StatusBadRequest:
 				entry.Warn("request failed")
 			default:
 				entry.Info("request completed")

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://lnav.org/schemas/format-v1.schema.json",
+  "whereiseveryone": {
+    "title": "WhereIsEveryone diagnostics",
+    "description": "Unified server and mobile diagnostics, ordered by server receipt time",
+    "json": true,
+    "file-pattern": ".*\\.jsonl$",
+    "timestamp-field": "time",
+    "level-field": "level",
+    "body-field": "msg",
+    "level": {
+      "fatal": "^(fatal|panic)$",
+      "error": "^error$",
+      "warning": "^(warn|warning)$",
+      "info": "^info$",
+      "debug": "^debug$",
+      "trace": "^trace$"
+    },
+    "line-format": [
+      { "field": "time" }, " ",
+      { "field": "source", "min-width": 8 }, " ",
+      { "field": "level", "min-width": 5 }, " ",
+      { "field": "type", "min-width": 7 }, " ",
+      { "field": "component" }, " ",
+      { "field": "msg" }
+    ],
+    "value": {
+      "source": { "kind": "string" },
+      "type": { "kind": "string" },
+      "component": { "kind": "string" },
+      "user_id": { "kind": "string" },
+      "app_version": { "kind": "string" },
+      "tracking_mode": { "kind": "string" },
+      "correlation_id": { "kind": "string" },
+      "occurred_at": { "kind": "string" },
+      "details": { "kind": "json" }
+    },
+    "sample": [
+      { "line": "{\"time\":\"2026-11-11T10:00:00Z\",\"source\":\"app\",\"level\":\"error\",\"type\":\"error\",\"component\":\"LocationService\",\"msg\":\"Upload failed\"}" }
+    ]
+  }
+}
