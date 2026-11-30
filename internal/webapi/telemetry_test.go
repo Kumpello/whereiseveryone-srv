@@ -23,6 +23,15 @@ import (
 
 const validTelemetryEvent = `{"event_id":"12345678-ABCD-1234-1234-123456789ABC","occurred_at":1,"type":"error","app_version":"0.9","tracking_mode":"background","component":"LocationService","message":"Location upload failed","error_type":"java.io.IOException"}`
 
+const validLocationTelemetryEvent = `{
+	"event_id":"12345678-ABCD-1234-1234-123456789ABC","occurred_at":1,"type":"location",
+	"app_version":"1.0","tracking_mode":"background_walking","component":"LocationService",
+	"location":{"duration_ms":60000,"acquisitions":1,"unsuccessful_acquisitions":0,"latency_sample_count":1,
+		"average_acquisition_latency_ms":200,"p95_acquisition_latency_ms":200,
+		"accuracy_sample_count":1,"average_accuracy_meters":13.5,"p95_accuracy_meters":13.5,
+		"fixes_within_20_meters":1,"interval_sample_count":0,"gnss_active_ms":5000,"energy_consumed_nwh":1234}
+}`
+
 func TestTelemetryHTTPValidationAndAuthentication(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
@@ -31,6 +40,13 @@ func TestTelemetryHTTPValidationAndAuthentication(t *testing.T) {
 		wantStatus int
 	}{
 		{"valid", `{"events":[` + validTelemetryEvent + `]}`, "valid", 204},
+		{"valid location", `{"events":[` + validLocationTelemetryEvent + `]}`, "valid", 204},
+		{"location with omitted count", `{"events":[` +
+			strings.Replace(validLocationTelemetryEvent, `,"interval_sample_count":0`, "", 1) + `]}`, "valid", 400},
+		{"location with unexpected coordinates", `{"events":[` +
+			strings.Replace(validLocationTelemetryEvent, `"duration_ms":60000`, `"duration_ms":60000,"lat":1`, 1) + `]}`, "valid", 400},
+		{"invalid location rejects mixed batch", `{"events":[` + validTelemetryEvent + "," +
+			strings.Replace(validLocationTelemetryEvent, `"unsuccessful_acquisitions":0`, `"unsuccessful_acquisitions":2`, 1) + `]}`, "valid", 400},
 		{"missing auth", `{"events":[` + validTelemetryEvent + `]}`, "", 403},
 		{"invalid auth", `{"events":[` + validTelemetryEvent + `]}`, "invalid", 403},
 		{"empty batch", `{"events":[]}`, "valid", 400},
@@ -62,6 +78,13 @@ func TestTelemetryHTTPValidationAndAuthentication(t *testing.T) {
 				store.events[0].EventID != "12345678-abcd-1234-1234-123456789abc" ||
 				!store.receivedAt.Equal(app.clock.Now()) {
 				t.Fatalf("wrong account, clock, or event persisted: %+v", store)
+			}
+			if tc.name == "valid location" {
+				event := store.events[0]
+				if event.Type != "location" || event.TrackingMode != telemetry.ModeBackgroundWalking ||
+					event.Location == nil || event.Location.AverageAccuracyMeters == nil || *event.Location.AverageAccuracyMeters != 13.5 {
+					t.Fatalf("location payload was not passed to storage: %+v", event)
+				}
 			}
 			if store.ctx == nil || !errors.Is(store.ctx.Err(), context.Canceled) {
 				t.Fatal("handler failed to release its database context")

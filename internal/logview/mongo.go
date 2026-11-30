@@ -121,9 +121,9 @@ func telemetryFilter(q Query) (bson.M, error) {
 			filter[key] = value
 		}
 	}
-	types := make([]string, 0, 3)
+	types := make([]string, 0, 4)
 	for _, candidate := range []struct{ kind, level string }{
-		{"battery", levelInfo}, {levelError, levelError}, {levelFatal, levelFatal},
+		{"battery", levelInfo}, {"location", levelInfo}, {levelError, levelError}, {levelFatal, levelFatal},
 	} {
 		entry := Entry{Time: q.Since, Source: "app", Level: candidate.level, Type: candidate.kind,
 			Component: q.Component, UserID: q.UserID, AppVersion: q.AppVersion,

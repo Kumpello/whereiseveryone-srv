@@ -1601,11 +1601,6 @@ const docTemplate = `{
         },
         "/me/telemetry": {
             "post": {
-                "security": [
-                    {
-                        "Bearer": []
-                    }
-                ],
                 "description": "Up to 10 events/16 KiB; 5 batches/min/account/process; UUID retries deduplicate.",
                 "consumes": [
                     "application/json"
@@ -1613,7 +1608,7 @@ const docTemplate = `{
                 "tags": [
                     "me"
                 ],
-                "summary": "upload bounded mobile battery and failure diagnostics",
+                "summary": "upload bounded mobile battery, location, and failure diagnostics",
                 "parameters": [
                     {
                         "description": "diagnostic event batch",
@@ -1683,7 +1678,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/jsonerr.JSONError"
                         }
                     }
-                }
+                },
+                "security": [
+                    {
+                        "Bearer": []
+                    }
+                ]
             }
         }
     },
@@ -2150,7 +2150,7 @@ const docTemplate = `{
                     "maxLength": 64
                 },
                 "battery": {
-                    "description": "Battery is required only for battery events; error/fatal events must omit it.",
+                    "description": "Battery is required only for battery events.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/telemetry.Battery"
@@ -2168,6 +2168,14 @@ const docTemplate = `{
                 "event_id": {
                     "type": "string",
                     "format": "uuid"
+                },
+                "location": {
+                    "description": "Location is required only for location events.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/telemetry.Location"
+                        }
+                    ]
                 },
                 "message": {
                     "type": "string",
@@ -2188,9 +2196,94 @@ const docTemplate = `{
                     "type": "string",
                     "enum": [
                         "battery",
+                        "location",
                         "error",
                         "fatal"
                     ]
+                }
+            }
+        },
+        "telemetry.Location": {
+            "type": "object",
+            "required": [
+                "accuracy_sample_count",
+                "acquisitions",
+                "duration_ms",
+                "fixes_within_20_meters",
+                "interval_sample_count",
+                "latency_sample_count",
+                "unsuccessful_acquisitions"
+            ],
+            "properties": {
+                "accuracy_sample_count": {
+                    "type": "integer",
+                    "maximum": 1000000,
+                    "minimum": 0
+                },
+                "acquisitions": {
+                    "type": "integer",
+                    "maximum": 1000000,
+                    "minimum": 0
+                },
+                "average_accuracy_meters": {
+                    "type": "number",
+                    "minimum": 0
+                },
+                "average_acquisition_latency_ms": {
+                    "type": "number",
+                    "minimum": 0
+                },
+                "average_delivery_interval_ms": {
+                    "type": "number",
+                    "minimum": 0
+                },
+                "cpu_wake_lock_ms": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "duration_ms": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "energy_consumed_nwh": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "fixes_within_20_meters": {
+                    "type": "integer",
+                    "maximum": 1000000,
+                    "minimum": 0
+                },
+                "gnss_active_ms": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "interval_sample_count": {
+                    "type": "integer",
+                    "maximum": 1000000,
+                    "minimum": 0
+                },
+                "latency_sample_count": {
+                    "type": "integer",
+                    "maximum": 1000000,
+                    "minimum": 0
+                },
+                "p95_accuracy_meters": {
+                    "type": "number",
+                    "minimum": 0
+                },
+                "p95_acquisition_latency_ms": {
+                    "type": "number",
+                    "minimum": 0
+                },
+                "p95_delivery_interval_ms": {
+                    "type": "number",
+                    "minimum": 0
+                },
+                "unsuccessful_acquisitions": {
+                    "type": "integer",
+                    "maximum": 1000000,
+                    "minimum": 0
                 }
             }
         },
@@ -2201,6 +2294,8 @@ const docTemplate = `{
                 "car",
                 "foreground",
                 "background",
+                "background_stationary",
+                "background_walking",
                 "inactive",
                 "unknown"
             ],
@@ -2209,6 +2304,8 @@ const docTemplate = `{
                 "ModeCar",
                 "ModeForeground",
                 "ModeBackground",
+                "ModeBackgroundStationary",
+                "ModeBackgroundWalking",
                 "ModeInactive",
                 "ModeUnknown"
             ]

@@ -25,7 +25,7 @@ func NewMongoStore(db *mongo.Database) *MongoStore {
 }
 
 // EnsureIndexes applies additive migrations 1 (storage) and 2 (log browsing).
-// Existing events/user documents are untouched; record schema_version remains 1.
+// Existing events and user documents are untouched.
 func (m *MongoStore) EnsureIndexes(ctx context.Context) error {
 	_, err := m.events.Indexes().CreateMany(ctx, []mongo.IndexModel{
 		{
@@ -60,11 +60,15 @@ func (m *MongoStore) Save(ctx context.Context, userID id.ID, events []Event, rec
 	models := make([]mongo.WriteModel, 0, len(events))
 	for _, event := range events {
 		event = event.Normalize()
+		schemaVersion := 1
+		if event.Location != nil || event.TrackingMode == ModeBackgroundStationary || event.TrackingMode == ModeBackgroundWalking {
+			schemaVersion = 2
+		}
 		models = append(models, mongo.NewUpdateOneModel().
 			SetFilter(bson.M{userIDField: userID, "event_id": event.EventID}).
 			SetUpdate(bson.M{"$setOnInsert": record{
 				Event: event, UserID: userID, ReceivedAt: receivedAt,
-				ExpiresAt: receivedAt.Add(Retention), SchemaVersion: 1,
+				ExpiresAt: receivedAt.Add(Retention), SchemaVersion: schemaVersion,
 			}}).SetUpsert(true))
 	}
 	result, err := m.events.BulkWrite(ctx, models, options.BulkWrite().SetOrdered(false))

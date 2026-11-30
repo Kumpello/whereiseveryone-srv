@@ -1,6 +1,7 @@
 package telemetry
 
 import (
+	"math"
 	"strings"
 	"testing"
 )
@@ -35,6 +36,23 @@ func TestEventValidation(t *testing.T) {
 		{"long error type", func(e *Event) { e.ErrorType = strings.Repeat("x", 129) }, false},
 		{"long stack", func(e *Event) { e.StackTrace = strings.Repeat("x", 2049) }, false},
 		{"unknown type", func(e *Event) { e.Type = "debug" }, false},
+		{"location stationary", func(e *Event) {
+			e.Type, e.TrackingMode, e.ErrorType = "location", ModeBackgroundStationary, ""
+			e.Location = newLocationWindow()
+		}, true},
+		{"location walking", func(e *Event) {
+			e.Type, e.TrackingMode, e.ErrorType = "location", ModeBackgroundWalking, ""
+			e.Location = newLocationWindow()
+		}, true},
+		{"missing location", func(e *Event) { e.Type, e.ErrorType = "location", "" }, false},
+		{"location with message", func(e *Event) {
+			e.Type, e.Location, e.ErrorType, e.Message = "location", newLocationWindow(), "", "unexpected"
+		}, false},
+		{"location with error", func(e *Event) { e.Type, e.Location = "location", newLocationWindow() }, false},
+		{"location with battery", func(e *Event) {
+			e.Type, e.Location, e.ErrorType, e.Battery = "location", newLocationWindow(), "", &Battery{}
+		}, false},
+		{"error with location", func(e *Event) { e.Location = newLocationWindow() }, false},
 		{"missing battery", func(e *Event) { e.Type, e.ErrorType = "battery", "" }, false},
 		{"error with battery", func(e *Event) { e.Battery = &Battery{} }, false},
 		{"battery with error", func(e *Event) { e.Type, e.Battery = "battery", &Battery{} }, false},
@@ -75,9 +93,75 @@ func TestBatteryValidation(t *testing.T) {
 	}
 }
 
+func TestLocationValidation(t *testing.T) {
+	one, two, three := 1, 2, 3
+	limitPlusOne := 1_000_001
+	averageLatency, p95Latency := 100.0, 150.0
+	averageAccuracy, p95Accuracy := 12.25, 21.25
+	averageInterval, p95Interval := 90_000.0, 90_000.0
+	badNaN, badInfinity, negativeAccuracy := math.NaN(), math.Inf(1), -1.0
+	gnss, energy, wakeLock := int64(40_000), int64(0), int64(12_000)
+	negativeDuration, excessiveDuration := int64(-1), int64(60_001)
+
+	for _, tc := range []struct {
+		name   string
+		change func(*Location)
+		valid  bool
+	}{
+		{"zero counts", func(*Location) {}, true},
+		{"measurements", func(l *Location) {
+			l.Acquisitions, l.UnsuccessfulAcquisitions, l.LatencySampleCount = &three, &one, &two
+			l.AverageAcquisitionLatencyMS, l.P95AcquisitionLatencyMS = &averageLatency, &p95Latency
+			l.AccuracySampleCount, l.FixesWithin20Meters = &three, &two
+			l.AverageAccuracyMeters, l.P95AccuracyMeters = &averageAccuracy, &p95Accuracy
+			l.IntervalSampleCount = &one
+			l.AverageDeliveryIntervalMS, l.P95DeliveryIntervalMS = &averageInterval, &p95Interval
+			l.GNSSActiveMS, l.EnergyConsumedNWH, l.CPUWakeLockMS = &gnss, &energy, &wakeLock
+		}, true},
+		{"zero duration", func(l *Location) { l.DurationMS = 0 }, false},
+		{"missing count", func(l *Location) { l.Acquisitions = nil }, false},
+		{"excessive count", func(l *Location) { l.IntervalSampleCount = &limitPlusOne }, false},
+		{"unsuccessful exceeds acquisitions", func(l *Location) { l.UnsuccessfulAcquisitions = &one }, false},
+		{"latency count does not match successes", func(l *Location) { l.Acquisitions = &one }, false},
+		{"near fixes exceed accuracy samples", func(l *Location) { l.FixesWithin20Meters = &one }, false},
+		{"summary without samples", func(l *Location) { l.AverageAccuracyMeters = &averageAccuracy }, false},
+		{"missing percentile", func(l *Location) {
+			l.AccuracySampleCount, l.AverageAccuracyMeters = &one, &averageAccuracy
+		}, false},
+		{"nonfinite average", func(l *Location) {
+			l.AccuracySampleCount, l.AverageAccuracyMeters, l.P95AccuracyMeters = &one, &badNaN, &p95Accuracy
+		}, false},
+		{"nonfinite percentile", func(l *Location) {
+			l.AccuracySampleCount, l.AverageAccuracyMeters, l.P95AccuracyMeters = &one, &averageAccuracy, &badInfinity
+		}, false},
+		{"negative average", func(l *Location) {
+			l.AccuracySampleCount, l.AverageAccuracyMeters, l.P95AccuracyMeters = &one, &negativeAccuracy, &p95Accuracy
+		}, false},
+		{"negative GNSS duration", func(l *Location) { l.GNSSActiveMS = &negativeDuration }, false},
+		{"excessive wake lock duration", func(l *Location) { l.CPUWakeLockMS = &excessiveDuration }, false},
+		{"negative energy", func(l *Location) { l.EnergyConsumedNWH = &negativeDuration }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			location := newLocationWindow()
+			tc.change(location)
+			if err := location.Validate(); (err == nil) != tc.valid {
+				t.Fatalf("Validate() = %v, valid = %v", err, tc.valid)
+			}
+		})
+	}
+}
+
 func TestNormalizeCanonicalizesUUID(t *testing.T) {
 	event := Event{EventID: "12345678-ABCD-1234-1234-123456789ABC"}
 	if got := event.Normalize().EventID; got != "12345678-abcd-1234-1234-123456789abc" {
 		t.Fatalf("normalized ID = %s", got)
+	}
+}
+
+func newLocationWindow() *Location {
+	zero := 0
+	return &Location{
+		DurationMS: 60_000, Acquisitions: &zero, UnsuccessfulAcquisitions: &zero,
+		LatencySampleCount: &zero, AccuracySampleCount: &zero, FixesWithin20Meters: &zero, IntervalSampleCount: &zero,
 	}
 }

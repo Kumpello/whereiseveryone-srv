@@ -329,8 +329,7 @@ definitions:
       battery:
         allOf:
         - $ref: '#/definitions/telemetry.Battery'
-        description: Battery is required only for battery events; error/fatal events
-          must omit it.
+        description: Battery is required only for battery events.
       component:
         maxLength: 64
         type: string
@@ -340,6 +339,10 @@ definitions:
       event_id:
         format: uuid
         type: string
+      location:
+        allOf:
+        - $ref: '#/definitions/telemetry.Location'
+        description: Location is required only for location events.
       message:
         maxLength: 512
         type: string
@@ -354,6 +357,7 @@ definitions:
       type:
         enum:
         - battery
+        - location
         - error
         - fatal
         type: string
@@ -365,12 +369,79 @@ definitions:
     - tracking_mode
     - type
     type: object
+  telemetry.Location:
+    properties:
+      accuracy_sample_count:
+        maximum: 1000000
+        minimum: 0
+        type: integer
+      acquisitions:
+        maximum: 1000000
+        minimum: 0
+        type: integer
+      average_accuracy_meters:
+        minimum: 0
+        type: number
+      average_acquisition_latency_ms:
+        minimum: 0
+        type: number
+      average_delivery_interval_ms:
+        minimum: 0
+        type: number
+      cpu_wake_lock_ms:
+        minimum: 0
+        type: integer
+      duration_ms:
+        minimum: 1
+        type: integer
+      energy_consumed_nwh:
+        minimum: 0
+        type: integer
+      fixes_within_20_meters:
+        maximum: 1000000
+        minimum: 0
+        type: integer
+      gnss_active_ms:
+        minimum: 0
+        type: integer
+      interval_sample_count:
+        maximum: 1000000
+        minimum: 0
+        type: integer
+      latency_sample_count:
+        maximum: 1000000
+        minimum: 0
+        type: integer
+      p95_accuracy_meters:
+        minimum: 0
+        type: number
+      p95_acquisition_latency_ms:
+        minimum: 0
+        type: number
+      p95_delivery_interval_ms:
+        minimum: 0
+        type: number
+      unsuccessful_acquisitions:
+        maximum: 1000000
+        minimum: 0
+        type: integer
+    required:
+    - accuracy_sample_count
+    - acquisitions
+    - duration_ms
+    - fixes_within_20_meters
+    - interval_sample_count
+    - latency_sample_count
+    - unsuccessful_acquisitions
+    type: object
   telemetry.TrackingMode:
     enum:
     - charging
     - car
     - foreground
     - background
+    - background_stationary
+    - background_walking
     - inactive
     - unknown
     type: string
@@ -379,6 +450,8 @@ definitions:
     - ModeCar
     - ModeForeground
     - ModeBackground
+    - ModeBackgroundStationary
+    - ModeBackgroundWalking
     - ModeInactive
     - ModeUnknown
 info:
@@ -1495,7 +1568,7 @@ paths:
             $ref: '#/definitions/jsonerr.JSONError'
       security:
       - Bearer: []
-      summary: upload bounded mobile battery and failure diagnostics
+      summary: upload bounded mobile battery, location, and failure diagnostics
       tags:
       - me
 securityDefinitions:

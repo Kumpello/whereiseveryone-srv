@@ -22,7 +22,7 @@ func (m *mux) SetTelemetryStore(store telemetry.Store) {
 
 // recordTelemetry
 //
-// @summary upload bounded mobile battery and failure diagnostics
+// @summary upload bounded mobile battery, location, and failure diagnostics
 // @description Up to 10 events/16 KiB; 5 batches/min/account/process; UUID retries deduplicate.
 // @tags me
 // @security Bearer

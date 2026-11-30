@@ -122,6 +122,42 @@ func TestMongoTelemetryRetriesPreserveOwnershipAndRetention(t *testing.T) {
 	}
 }
 
+func TestMongoTelemetryLocationRecordsPreserveLegacyEvents(t *testing.T) {
+	store := mongoTestStore(t)
+	account := id.NewID()
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	legacy := Event{EventID: "12345678-abcd-1234-1234-123456789abc", OccurredAt: now.UnixMilli(),
+		Type: "error", AppVersion: "0.9", TrackingMode: ModeBackground, Component: "LocationService"}
+	if err := store.Save(t.Context(), account, []Event{legacy}, now); err != nil {
+		t.Fatal(err)
+	}
+
+	location := Event{EventID: "12345678-abcd-1234-1234-123456789def", OccurredAt: now.UnixMilli(),
+		Type: "location", AppVersion: "1.0", TrackingMode: ModeBackgroundStationary, Component: "LocationService",
+		Location: newLocationWindow()}
+	retry := legacy
+	retry.Message = "must not replace the original"
+	if err := store.Save(t.Context(), account, []Event{retry, location}, now.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+
+	var oldRecord, newRecord record
+	if err := store.events.FindOne(t.Context(), bson.M{"event_id": legacy.EventID}).Decode(&oldRecord); err != nil {
+		t.Fatal(err)
+	}
+	if oldRecord.SchemaVersion != 1 || oldRecord.Message != "" || oldRecord.Location != nil || !oldRecord.ReceivedAt.Equal(now) {
+		t.Fatalf("legacy event changed: %+v", oldRecord)
+	}
+	if err := store.events.FindOne(t.Context(), bson.M{"event_id": location.EventID}).Decode(&newRecord); err != nil {
+		t.Fatal(err)
+	}
+	if newRecord.SchemaVersion != 2 || newRecord.Type != "location" || newRecord.TrackingMode != ModeBackgroundStationary ||
+		newRecord.Location == nil || newRecord.Location.DurationMS != location.Location.DurationMS ||
+		newRecord.Location.Acquisitions == nil || *newRecord.Location.Acquisitions != 0 {
+		t.Fatalf("location event lost its version or payload: %+v", newRecord)
+	}
+}
+
 func TestMongoTelemetryConcurrentRetries(t *testing.T) {
 	store := mongoTestStore(t)
 	userID := id.NewID()
